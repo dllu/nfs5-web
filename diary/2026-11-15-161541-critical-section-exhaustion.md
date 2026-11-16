@@ -32,8 +32,8 @@ Validation:
   Showroom and new profiles, browser-restart persistence, backup/restore,
   skyboxes and race/fullscreen resizing.
 - Chrome Evolution checks use an isolated Showroom seed with persistence off.
-  Three 356 Challenge load/drive/pause/quit/menu cycles have passed in one
-  runtime so far, with no guest failure. The latter two menu samples have the
+  Four 356 Challenge load/drive/pause/quit/menu cycles passed in one runtime,
+  with no guest failure. The last three menu samples have the
   same live guest allocation total (60,913,451 bytes). These are race/menu
   transitions, not completed tournaments or a full campaign playthrough.
 
@@ -42,3 +42,14 @@ Ignored evidence lives in `build/critical-*.log`,
 The release revision is `33093892223c51c7`; its Wasm SHA-256 is
 `febc2b7ccbfdd7e6bd16e9ed0217be29393fa2a7ca1d67fe0f95d128cf8dd133`.
 Save storage and its format are unchanged.
+
+Deployed the release to `https://nfspu.com/` at 16:16 PST using
+`tools/deploy_public.py`. The production index serves the expected revision;
+the downloaded production Wasm matches the SHA-256 above. Both responses have
+the required cross-origin isolation headers. The source fix is committed as
+`dd3fb52` and pushed to `origin/main`.
+
+`NFS5_PUBLIC_URL=https://nfspu.com/ npm run test:public` also passed against
+production, including browser-restart persistence, backup/restore and race
+resizing. Reload the page to load the new runtime; existing saves remain
+compatible.
