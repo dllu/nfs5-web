@@ -3,36 +3,36 @@
 #ifndef NFS5_WIN32_THREADS_H
 #define NFS5_WIN32_THREADS_H
 
-static struct { uint32_t address, owner, recursion; } critical_sections[512];
-
 static int critical_import(const char *name) {
     int initialize = !strcmp(name, "InitializeCriticalSection");
     int enter = !strcmp(name, "EnterCriticalSection"), leave = !strcmp(name, "LeaveCriticalSection");
     int destroy = !strcmp(name, "DeleteCriticalSection");
     if (!initialize && !enter && !leave && !destroy) return 0;
-    uint32_t address = argument(0), slot = 512;
-    for (unsigned i = 0; i < 512; i++) if (critical_sections[i].address == address) { slot = i; break; }
+    uint32_t address = argument(0);
+    /* Keep state in the guest's 24-byte CRITICAL_SECTION, under the machine
+     * lock. A host side table imposed an unrelated live-object limit and
+     * required a linear search on every lock operation. DebugInfo
+     * = -1 denotes no debug record and also detects uninitialized/deleted use.
+     * Resolve MEM32 again after every wait: another VM client can grow memory. */
     if (initialize) {
-        if (slot == 512) for (unsigned i = 0; i < 512; i++) if (!critical_sections[i].address) { slot = i; break; }
-        if (slot == 512) fail(g_cur_func, "Critical-section table exhausted");
-        critical_sections[slot].address = address;
-        critical_sections[slot].owner = critical_sections[slot].recursion = 0;
-        memset((void *)ADDR(address), 0, 24); MEM32(address + 4) = 0xFFFFFFFF;
+        memset((void *)ADDR(address), 0, 24);
+        MEM32(address) = MEM32(address + 4) = 0xFFFFFFFF;
     } else {
-        if (slot == 512) fail(g_cur_func, "Uninitialized critical section at %08X", address);
+        if (MEM32(address) != 0xFFFFFFFF) fail(g_cur_func, "Uninitialized critical section at %08X", address);
         if (enter) {
-            while (critical_sections[slot].owner && critical_sections[slot].owner != guest_tid()) machine_pause(1000);
-            critical_sections[slot].owner = guest_tid(); critical_sections[slot].recursion++;
+            while (MEM32(address + 12) && MEM32(address + 12) != guest_tid()) {
+                machine_pause(1000); machine_budget_check();
+                if (MEM32(address) != 0xFFFFFFFF) fail(g_cur_func, "Deleted critical section while waiting at %08X", address);
+            }
+            MEM32(address + 12) = guest_tid(); MEM32(address + 8)++;
         } else if (leave) {
-            if (critical_sections[slot].owner != guest_tid()) fail(g_cur_func, "Critical-section release by a non-owner");
-            if (!--critical_sections[slot].recursion) critical_sections[slot].owner = 0;
+            if (MEM32(address + 12) != guest_tid() || !MEM32(address + 8)) fail(g_cur_func, "Critical-section release by a non-owner");
+            if (!--MEM32(address + 8)) MEM32(address + 12) = 0;
         } else {
-            if (critical_sections[slot].recursion) fail(g_cur_func, "Deleting an owned critical section");
-            critical_sections[slot].address = 0;
+            if (MEM32(address + 8)) fail(g_cur_func, "Deleting an owned critical section");
+            memset((void *)ADDR(address), 0, 24);
         }
-        MEM32(address + 4) = critical_sections[slot].recursion - 1;
-        MEM32(address + 8) = critical_sections[slot].recursion;
-        MEM32(address + 12) = critical_sections[slot].owner;
+        if (!destroy) MEM32(address + 4) = MEM32(address + 8) - 1;
     }
     result(0, 1); return 1;
 }

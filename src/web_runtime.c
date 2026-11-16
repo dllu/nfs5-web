@@ -612,7 +612,6 @@ uint32_t web_init(void) {
     memset(sync_objects, 0, sizeof sync_objects); memset(sync_handles, 0, sizeof sync_handles);
     memset(sync_waiters, 0, sizeof sync_waiters);
     memset(guest_threads, 0, sizeof guest_threads);
-    memset(critical_sections, 0, sizeof critical_sections);
     memset(timers, 0, sizeof timers); timer_worker = 0; next_timer_id = 1;
     path_reset();
     mapping_reset();memory_reset();fs_reset();

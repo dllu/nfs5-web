@@ -137,7 +137,7 @@ buffers are released after each read. Framebuffer texture views are reused until
 Sun/light sprite rotation
 uses the original 640×480 angular scale rather than increasing with resolution.
 **Sustained 4K/120 Hz remains a target, not a verified result.** Microstutters,
-intermittent menu input retries and a previously observed menu-return fault
+intermittent menu input retries and rare menu-return faults
 still need investigation. Warm local race samples show occasional 30–60 ms
 intervals even without asset requests. Sun sampling reduces synchronization
 overhead, but occasional long frames remain. Audio refills reuse the thread
@@ -169,7 +169,9 @@ an eight-worker pool and an approximately 84 MiB Wasm module (8.8 MiB gzip).
 It preserves integer MMX, uses double-precision x87 helpers and retains
 execution diagnostics; complete binary compatibility is not established. Memory
 can grow with a 16 MiB linear step. Browser/GPU/code memory is additional to the
-shared arena. The guest allocator merges adjacent free spans and reuses alignment
+shared arena. Critical-section ownership and recursion live in the guest's own
+lock structures, without a host allocation or a fixed limit on live critical
+sections. The guest allocator merges adjacent free spans and reuses alignment
 gaps. Display teardown and smaller modes release oversized framebuffer locks.
 JavaScript consumers refresh their byte view when a game thread grows shared
 memory, including while GPU readbacks are pending. Race loading is tested with
@@ -208,6 +210,8 @@ npm run test:usability
 Tests cover original-code comparisons, services, threads, input, audio,
 persistence, lifecycle and GPU pixels/transport, including 4K output and
 picture-strip seams and GPU readbacks after another worker grows memory.
+Lock checks exercise 4,096 simultaneous critical sections, recursive ownership,
+repeated deletion/reinitialization, invalid use and native-thread contention.
 Asset tests cover verified startup packs, optional skybox selection, writable overrides, bounded read-ahead,
 claimed-page eviction protection, exact tail bytes and range fallback;
 audio checks verify that a busy VM cannot block refill ticks.
